@@ -15,6 +15,24 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@20.19.43)
 
+  examples/animal-shelter:
+    dependencies:
+      '@everdreamsoft/sandra':
+        specifier: workspace:*
+        version: link:../../packages/core
+      better-sqlite3:
+        specifier: ^11.10.0
+        version: 11.10.0
+
+  examples/quickstart:
+    dependencies:
+      '@everdreamsoft/sandra':
+        specifier: workspace:*
+        version: link:../../packages/core
+      better-sqlite3:
+        specifier: ^11.10.0
+        version: 11.10.0
+
   packages/core:
     dependencies:
       '@everdreamsoft/sandraql':
@@ -67,6 +85,9 @@ importers:
       '@codemirror/autocomplete':
         specifier: ^6.18.0
         version: 6.20.3
+      '@codemirror/commands':
+        specifier: ^6.10.4
+        version: 6.10.4
       '@codemirror/language':
         specifier: ^6.10.0
         version: 6.12.4

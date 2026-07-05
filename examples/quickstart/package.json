@@ -1,0 +1,12 @@
+{
+  "name": "example-quickstart",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@everdreamsoft/sandra": "workspace:*",
+    "better-sqlite3": "^11.10.0"
+  }
+}
