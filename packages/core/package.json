@@ -1,0 +1,45 @@
+{
+  "name": "@everdreamsoft/sandra",
+  "version": "1.0.0",
+  "description": "Sandra ontologic datagraph for Node.js — semantic graph database (concepts, triplets, entities, factories) over MySQL, SQLite or Postgres. Wire-compatible with the PHP library.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@everdreamsoft/sandraql": "workspace:*"
+  },
+  "peerDependencies": {
+    "better-sqlite3": ">=9",
+    "mysql2": ">=3",
+    "pg": ">=8"
+  },
+  "peerDependenciesMeta": {
+    "better-sqlite3": { "optional": true },
+    "mysql2": { "optional": true },
+    "pg": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.11",
+    "@types/node": "^20.14.0",
+    "@types/pg": "^8.11.6",
+    "better-sqlite3": "^11.10.0",
+    "mysql2": "^3.11.0",
+    "pg": "^8.13.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.5.4"
+  }
+}

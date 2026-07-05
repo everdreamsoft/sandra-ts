@@ -1,0 +1,24 @@
+{
+  "name": "sandra-js",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Sandra ontologic datagraph — TypeScript monorepo (core, SandraQL, UI)",
+  "license": "MIT",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter './packages/*' build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:mysql": "SANDRA_TEST_MYSQL_URL=${SANDRA_TEST_MYSQL_URL:-mysql://sandra:sandra@127.0.0.1:3307/sandra} vitest run",
+    "test:pg": "SANDRA_TEST_PG_URL=${SANDRA_TEST_PG_URL:-postgres://sandra:sandra@127.0.0.1:5433/sandra} vitest run",
+    "typecheck": "pnpm -r --filter './packages/*' typecheck",
+    "sync:conformance": "node scripts/sync-conformance.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.9"
+  }
+}

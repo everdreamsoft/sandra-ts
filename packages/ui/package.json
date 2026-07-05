@@ -1,0 +1,50 @@
+{
+  "name": "@everdreamsoft/sandra-ui",
+  "version": "1.0.0",
+  "description": "Web UI for Sandra datagraphs — graph explorer, guided query builder, SandraQL playground and tutorials.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "sandra-ui": "./dist/cli.js"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts src/cli.ts --format esm,cjs --dts --clean && vite build web --outDir ../dist/web --emptyOutDir",
+    "dev:web": "vite web",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@everdreamsoft/sandra": "workspace:*",
+    "@everdreamsoft/sandraql": "workspace:*"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.18.0",
+    "@codemirror/language": "^6.10.0",
+    "@codemirror/state": "^6.4.1",
+    "@codemirror/view": "^6.34.0",
+    "@lezer/highlight": "^1.2.1",
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "codemirror": "^6.0.1",
+    "cytoscape": "^3.30.0",
+    "cytoscape-fcose": "^2.2.0",
+    "marked": "^14.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsup": "^8.3.5",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.8"
+  }
+}
