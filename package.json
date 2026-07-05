@@ -12,7 +12,7 @@
     "build": "pnpm -r --filter './packages/*' build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:mysql": "SANDRA_TEST_MYSQL_URL=${SANDRA_TEST_MYSQL_URL:-mysql://sandra:sandra@127.0.0.1:3307/sandra} vitest run",
+    "test:mysql": "SANDRA_TEST_MYSQL_URL=${SANDRA_TEST_MYSQL_URL:-mysql://sandra:sandra@127.0.0.1:3309/sandra} vitest run",
     "test:pg": "SANDRA_TEST_PG_URL=${SANDRA_TEST_PG_URL:-postgres://sandra:sandra@127.0.0.1:5433/sandra} vitest run",
     "typecheck": "pnpm -r --filter './packages/*' typecheck",
     "sync:conformance": "node scripts/sync-conformance.mjs"

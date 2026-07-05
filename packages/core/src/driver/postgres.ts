@@ -23,6 +23,46 @@ type PgClient = {
 };
 type PgResult = { rows: Row[]; rowCount: number | null };
 
+/**
+ * Postgres folds unquoted identifiers to lowercase; the shared SQL templates
+ * use the camelCase schema names unquoted. Tables/columns are therefore
+ * stored lowercase on PG, and result-row keys are remapped back to the
+ * camelCase names the rest of the library expects.
+ */
+const CAMEL_KEYS = [
+  'idConceptStart',
+  'idConceptLink',
+  'idConceptTarget',
+  'linkReferenced',
+  'idConcept',
+  'conceptId',
+  'entityId',
+  'textHash',
+  'updatedAt',
+  'isaTarget',
+  'fileTarget',
+  'refConcept',
+] as const;
+const KEY_MAP = new Map<string, string>(CAMEL_KEYS.map((k) => [k.toLowerCase(), k]));
+
+function remapRowKeys(rows: Row[]): Row[] {
+  return rows.map((row) => {
+    let needsRemap = false;
+    for (const key of Object.keys(row)) {
+      if (KEY_MAP.has(key)) {
+        needsRemap = true;
+        break;
+      }
+    }
+    if (!needsRemap) return row;
+    const out: Row = {};
+    for (const [key, value] of Object.entries(row)) {
+      out[KEY_MAP.get(key) ?? key] = value;
+    }
+    return out;
+  });
+}
+
 /** Rewrite `?` placeholders to `$1..$n`, skipping string literals. */
 export function rewritePlaceholders(sql: string): string {
   let out = '';
@@ -54,67 +94,67 @@ const pgSql: DialectSql = {
   ddl(table: string, kind: TableKind): string {
     switch (kind) {
       case 'concept':
-        return `CREATE TABLE IF NOT EXISTS "${table}" (
-          "id" SERIAL PRIMARY KEY,
-          "code" varchar(64) NOT NULL,
-          "shortname" varchar(64) DEFAULT NULL UNIQUE
+        return `CREATE TABLE IF NOT EXISTS ${table} (
+          id SERIAL PRIMARY KEY,
+          code varchar(64) NOT NULL,
+          shortname varchar(64) DEFAULT NULL UNIQUE
         )`;
       case 'triplet':
-        return `CREATE TABLE IF NOT EXISTS "${table}" (
-          "id" SERIAL PRIMARY KEY,
-          "idConceptStart" integer NOT NULL,
-          "idConceptLink" integer NOT NULL,
-          "idConceptTarget" integer NOT NULL,
-          "flag" integer NOT NULL,
-          UNIQUE ("idConceptStart","idConceptLink","idConceptTarget")
+        return `CREATE TABLE IF NOT EXISTS ${table} (
+          id SERIAL PRIMARY KEY,
+          idConceptStart integer NOT NULL,
+          idConceptLink integer NOT NULL,
+          idConceptTarget integer NOT NULL,
+          flag integer NOT NULL,
+          UNIQUE (idConceptStart,idConceptLink,idConceptTarget)
         );
-        CREATE INDEX IF NOT EXISTS "${table}_target" ON "${table}" ("idConceptTarget","idConceptLink","idConceptStart");
-        CREATE INDEX IF NOT EXISTS "${table}_link" ON "${table}" ("idConceptLink","idConceptTarget","idConceptStart")`;
+        CREATE INDEX IF NOT EXISTS ${table}_target ON ${table} (idConceptTarget,idConceptLink,idConceptStart);
+        CREATE INDEX IF NOT EXISTS ${table}_link ON ${table} (idConceptLink,idConceptTarget,idConceptStart)`;
       case 'reference':
-        return `CREATE TABLE IF NOT EXISTS "${table}" (
-          "id" SERIAL PRIMARY KEY,
-          "idConcept" integer NOT NULL,
-          "linkReferenced" integer NOT NULL,
-          "value" varchar(255) NOT NULL DEFAULT '',
-          UNIQUE ("idConcept","linkReferenced")
+        return `CREATE TABLE IF NOT EXISTS ${table} (
+          id SERIAL PRIMARY KEY,
+          idConcept integer NOT NULL,
+          linkReferenced integer NOT NULL,
+          value varchar(255) NOT NULL DEFAULT '',
+          UNIQUE (idConcept,linkReferenced)
         );
-        CREATE INDEX IF NOT EXISTS "${table}_link" ON "${table}" ("linkReferenced");
-        CREATE INDEX IF NOT EXISTS "${table}_value" ON "${table}" ("value")`;
+        CREATE INDEX IF NOT EXISTS ${table}_link ON ${table} (linkReferenced);
+        CREATE INDEX IF NOT EXISTS ${table}_value ON ${table} (value)`;
       case 'storage':
-        return `CREATE TABLE IF NOT EXISTS "${table}" (
-          "linkReferenced" integer PRIMARY KEY,
-          "value" text NOT NULL
+        return `CREATE TABLE IF NOT EXISTS ${table} (
+          linkReferenced integer PRIMARY KEY,
+          value text NOT NULL
         )`;
       case 'config':
-        return `CREATE TABLE IF NOT EXISTS "${table}" (
-          "id" SERIAL PRIMARY KEY,
-          "name" varchar(255) NOT NULL,
-          "value" varchar(255) NOT NULL
+        return `CREATE TABLE IF NOT EXISTS ${table} (
+          id SERIAL PRIMARY KEY,
+          name varchar(255) NOT NULL,
+          value varchar(255) NOT NULL
         )`;
       case 'embedding':
-        return `CREATE TABLE IF NOT EXISTS "${table}" (
-          "conceptId" integer PRIMARY KEY,
-          "embedding" jsonb NOT NULL,
-          "textHash" varchar(64) NOT NULL DEFAULT '',
-          "updatedAt" timestamptz NOT NULL DEFAULT now()
+        return `CREATE TABLE IF NOT EXISTS ${table} (
+          conceptId integer PRIMARY KEY,
+          embedding jsonb NOT NULL,
+          textHash varchar(64) NOT NULL DEFAULT '',
+          updatedAt timestamptz NOT NULL DEFAULT now()
         )`;
     }
   },
   upsertTriplet(table) {
-    return `INSERT INTO "${table}" ("idConceptStart","idConceptLink","idConceptTarget","flag") VALUES (?, ?, ?, 0)
-      ON CONFLICT ("idConceptStart","idConceptLink","idConceptTarget") DO UPDATE SET "flag" = 0 RETURNING "id"`;
+    return `INSERT INTO ${table} (idconceptstart,idconceptlink,idconcepttarget,flag) VALUES (?, ?, ?, 0)
+      ON CONFLICT (idconceptstart, idconceptlink, idconcepttarget) DO UPDATE SET flag = 0 RETURNING id`;
   },
   upsertReference(table) {
-    return `INSERT INTO "${table}" ("idConcept","linkReferenced","value") VALUES (?, ?, ?)
-      ON CONFLICT ("idConcept","linkReferenced") DO UPDATE SET "value" = ? RETURNING "id"`;
+    return `INSERT INTO ${table} (idconcept,linkreferenced,value) VALUES (?, ?, ?)
+      ON CONFLICT (idconcept,linkreferenced) DO UPDATE SET value = ? RETURNING id`;
   },
   upsertStorage(table) {
-    return `INSERT INTO "${table}" ("linkReferenced","value") VALUES (?, ?)
-      ON CONFLICT ("linkReferenced") DO UPDATE SET "value" = ?`;
+    return `INSERT INTO ${table} (linkreferenced,value) VALUES (?, ?)
+      ON CONFLICT (linkreferenced) DO UPDATE SET value = ?`;
   },
   upsertEmbedding(table) {
-    return `INSERT INTO "${table}" ("conceptId","embedding","textHash") VALUES (?, ?, ?)
-      ON CONFLICT ("conceptId") DO UPDATE SET "embedding" = ?, "textHash" = ?`;
+    return `INSERT INTO ${table} (conceptid,embedding,texthash) VALUES (?, ?, ?)
+      ON CONFLICT (conceptid) DO UPDATE SET embedding = ?, texthash = ?`;
   },
   castNumeric: (expr) => `CAST(${expr} AS NUMERIC)`,
   randomOrder: () => 'RANDOM()',
@@ -162,7 +202,7 @@ export class PostgresDriver implements Driver {
     try {
       const out = await target.query(rewritten, params as unknown[]);
       this.logger.query?.(rewritten, performance.now() - start);
-      return out;
+      return { rows: remapRowKeys(out.rows), rowCount: out.rowCount };
     } catch (err) {
       this.logger.query?.(rewritten, performance.now() - start, err);
       throw new SandraQueryError((err as Error).message, rewritten, { cause: err });
