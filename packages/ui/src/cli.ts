@@ -18,6 +18,7 @@ interface Args {
   token?: string;
   install: boolean;
   cors?: string[];
+  actor?: string;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -42,6 +43,7 @@ function parseArgs(argv: string[]): Args {
     else if (a === '--allow-write') args.allowWrite = true;
     else if (a === '--install') args.install = true;
     else if (a === '--cors') (args.cors ??= []).push(next());
+    else if (a === '--actor') args.actor = next();
     else if (a === '--help' || a === '-h') {
       console.log(`sandra-ui — Sandra datagraph explorer
 
@@ -56,6 +58,8 @@ Options:
   --install                         create the Sandra tables if missing
   --cors <origin>                   allow this origin to call /api (repeatable; '*' = all)
                                     for embedding @everdreamsoft/sandra-graph-view elsewhere
+  --actor <shortname|conceptId>     impersonate a principal: the UI becomes ACL-scoped
+                                    (only files granted via sandra_allow_access are visible)
 `);
       process.exit(0);
     }
@@ -77,9 +81,13 @@ async function main(): Promise<void> {
     allowWrite: args.allowWrite,
     token: args.token,
     cors: args.cors,
+    actor: args.actor !== undefined && /^\d+$/.test(args.actor) ? Number(args.actor) : args.actor,
   });
   console.log(`Sandra UI  →  ${url}`);
-  console.log(`  env: ${args.env} · driver: ${args.driver} · writes: ${args.allowWrite ? 'ENABLED' : 'read-only'}`);
+  console.log(
+    `  env: ${args.env} · driver: ${args.driver} · writes: ${args.allowWrite ? 'ENABLED' : 'read-only'}` +
+      (args.actor ? ` · actor: ${args.actor} (ACL-scoped)` : ''),
+  );
 }
 
 main().catch((err) => {

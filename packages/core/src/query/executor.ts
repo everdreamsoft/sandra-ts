@@ -30,9 +30,25 @@ export class QueryExecutor {
     };
   }
 
+  /**
+   * ACL pre-flight: the whole query is anchored on one file, so enforcement
+   * is a single set-membership check — zero SQL overhead. Unreadable file
+   * (or a file that doesn't exist for this principal) → empty result.
+   */
+  private async fileReadable(ast: SandraQuery): Promise<boolean> {
+    const access = this.ctx().access;
+    if (!access) return true;
+    const file = ast.match.file ?? `${ast.match.isa}_file`;
+    const fileId = await this.ctx().vocab.findId(file);
+    return fileId !== null && access.canRead(fileId);
+  }
+
   /** Run a (validated) AST and return hydrated entities. */
   async execute(ast: SandraQuery, opts?: { validate?: boolean }): Promise<QueryResult> {
     if (opts?.validate) validateAst(ast);
+    if (!(await this.fileReadable(ast))) {
+      return new QueryResult([], { ast, sql: '-- access denied: file not readable by principal' });
+    }
     const env = await this.buildEnv(ast);
     const compiled = compileSelection(ast, env);
     const rows = await this.ctx().q().query<RawSelectionRow>(compiled.sql, compiled.params);
@@ -59,6 +75,7 @@ export class QueryExecutor {
 
   /** Count matches for an AST (ignores limit/offset/order). */
   async count(ast: SandraQuery): Promise<number> {
+    if (!(await this.fileReadable(ast))) return 0;
     const env = await this.buildEnv(ast);
     const compiled = compileCount(ast, env);
     const rows = await this.ctx().q().query<{ total: number }>(compiled.sql, compiled.params);

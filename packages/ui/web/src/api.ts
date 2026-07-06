@@ -5,6 +5,7 @@ export interface Meta {
   tables: Record<string, string>;
   allowWrite: boolean;
   sandraql: string;
+  actor: { principalId: number; label: string } | null;
 }
 
 export interface FactoryInfo {

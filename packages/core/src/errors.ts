@@ -50,3 +50,13 @@ export class OperationCancelledError extends SandraError {}
 
 /** Invalid usage of the API (bad arguments, misconfiguration). */
 export class SandraUsageError extends SandraError {}
+
+/** The acting principal lacks the required grant (ACL). */
+export class AccessDeniedError extends SandraError {
+  constructor(
+    public readonly action: 'read' | 'write' | 'admin',
+    public readonly resource: string,
+  ) {
+    super(`Access denied: ${action} on "${resource}"`);
+  }
+}

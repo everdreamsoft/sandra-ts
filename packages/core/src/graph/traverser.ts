@@ -1,4 +1,5 @@
 /** Graph traversal (PHP: Graph/GraphTraverser) — BFS/DFS, paths, cycles. */
+import { filterVisibleConceptIds } from '../acl/acl.js';
 import type { Services } from '../services.js';
 
 export interface TraversalNode {
@@ -56,7 +57,22 @@ export class GraphTraverser {
          WHERE ${from} = ?${verbClause} AND ${ctx().activeFlag(t.triplet)}`,
         params,
       );
-    return rows.map((r) => ({ id: Number(r.id), neighbor: Number(r.neighbor), verb: Number(r.verb) }));
+    let edges = rows.map((r) => ({ id: Number(r.id), neighbor: Number(r.neighbor), verb: Number(r.verb) }));
+    // ACL: prune neighbors that are entities of non-readable files (one batch query per wave)
+    const access = ctx().access;
+    if (access && edges.length > 0) {
+      const visible = await filterVisibleConceptIds(ctx, access, edges.map((e) => e.neighbor));
+      edges = edges.filter((e) => visible.has(e.neighbor));
+    }
+    return edges;
+  }
+
+  /** ACL: a traversal may only start from a visible concept. */
+  private async startVisible(conceptId: number): Promise<boolean> {
+    const access = this.services.ctx().access;
+    if (!access) return true;
+    const visible = await filterVisibleConceptIds(this.services.ctx, access, [conceptId]);
+    return visible.has(conceptId);
   }
 
   /** BFS/DFS walk from a concept, following (optionally one verb's) triplets. */
@@ -67,6 +83,10 @@ export class GraphTraverser {
     const maxNodes = opts?.maxNodes ?? 1000;
     const algorithm = opts?.algorithm ?? 'bfs';
     const verbId = opts?.verb !== undefined ? await ctx().vocab.getId(opts.verb, {}) : undefined;
+
+    if (!(await this.startVisible(startConceptId))) {
+      return { nodes: [], visitedCount: 0, maxDepthReached: 0, hasCycle: false };
+    }
 
     const visited = new Set<number>([startConceptId]);
     const nodes: TraversalNode[] = [
@@ -131,6 +151,8 @@ export class GraphTraverser {
     const maxPaths = opts?.maxPaths ?? 20;
     const verbId = opts?.verb !== undefined ? await ctx().vocab.getId(opts.verb, {}) : undefined;
     const paths: Path[] = [];
+
+    if (!(await this.startVisible(fromConceptId))) return paths;
 
     const walk = async (current: number, trail: number[], verbs: Array<number | null>): Promise<void> => {
       if (paths.length >= maxPaths) return;

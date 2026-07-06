@@ -7,7 +7,8 @@ import type { RefValue } from '../stores/reference.js';
 import { stringifyRefValue } from '../stores/reference.js';
 import type { WriteOpts } from '../stores/concept.js';
 import type { Services } from '../services.js';
-import { NotFoundError, OperationCancelledError } from '../errors.js';
+import { AccessDeniedError, NotFoundError, OperationCancelledError } from '../errors.js';
+import { isProtectedVerb } from '../acl/acl.js';
 
 /** Verb used to anchor overflowed reference values in Datastorage. */
 export const REF_OVERFLOW_VERB = 'ref_overflow';
@@ -50,6 +51,25 @@ export class Entity {
     this.storageValue = data.storage;
   }
 
+  /** ACL write guard on this entity's file. */
+  private async assertWrite(): Promise<void> {
+    const access = this.services.ctx().access;
+    if (!access) return;
+    const fileId = await this.services.ctx().vocab.findId(this.file);
+    if (fileId === null ? !access.isAdmin : !access.canWrite(fileId)) {
+      throw new AccessDeniedError('write', this.file);
+    }
+  }
+
+  /** ACL: has_role / sandra_allow_* triplets are admin-only. */
+  private async assertVerbAllowed(verb: string | number): Promise<void> {
+    const access = this.services.ctx().access;
+    if (!access || access.isAdmin) return;
+    if (await isProtectedVerb(this.services.ctx, verb)) {
+      throw new AccessDeniedError('admin', `verb "${String(verb)}"`);
+    }
+  }
+
   /** Value of a reference field (from the hydrated snapshot). */
   get(ref: string): string | undefined {
     return this.refMap[ref];
@@ -62,6 +82,7 @@ export class Entity {
 
   /** Create or update one reference (PHP: createOrUpdateRef). */
   async setRef(ref: string, value: RefValue, opts?: WriteOpts): Promise<void> {
+    await this.assertWrite();
     const { ctx, references } = this.services;
     const vocab = ctx().vocab;
     const raw = stringifyRefValue(value);
@@ -106,6 +127,7 @@ export class Entity {
 
   /** Delete one reference row. */
   async deleteRef(ref: string, opts?: WriteOpts): Promise<void> {
+    await this.assertWrite();
     const { ctx, references } = this.services;
     const refConceptId = await ctx().vocab.findId(ref);
     if (refConceptId === null) return;
@@ -121,6 +143,7 @@ export class Entity {
   }
 
   async setStorage(value: string, opts?: WriteOpts): Promise<void> {
+    await this.assertWrite();
     await this.services.storage.set(this.id, value, opts);
     this.storageValue = value;
   }
@@ -135,6 +158,8 @@ export class Entity {
     refs?: Record<string, RefValue>,
     opts?: WriteOpts & { updateOnExistingVerb?: boolean },
   ): Promise<number> {
+    await this.assertWrite();
+    await this.assertVerbAllowed(verb);
     const { ctx, triplets, references, events } = this.services;
     return ctx().runner.ensure(async () => {
       const tx = ctx().runner.current();
@@ -168,6 +193,14 @@ export class Entity {
     const filter: { subject: number; verb?: number } = { subject: this.conceptId };
     if (verb !== undefined) filter.verb = await vocab.getId(verb, {});
     let rows = await triplets.find(filter);
+
+    // ACL: hide links whose target is an entity in a non-readable file
+    const access = ctx().access;
+    if (access && rows.length > 0) {
+      const { filterVisibleConceptIds } = await import('../acl/acl.js');
+      const visible = await filterVisibleConceptIds(ctx, access, rows.map((r) => r.target));
+      rows = rows.filter((r) => visible.has(r.target));
+    }
 
     if (verb === undefined && !opts?.includeStructural) {
       const structural = new Set<number>();
@@ -224,6 +257,8 @@ export class Entity {
     refs?: Record<string, RefValue>,
     opts?: WriteOpts,
   ): Promise<number> {
+    await this.assertWrite();
+    await this.assertVerbAllowed(verb);
     const { ctx, triplets, references, events } = this.services;
     return ctx().runner.ensure(async () => {
       const tx = ctx().runner.current();
@@ -256,10 +291,12 @@ export class Entity {
     const isaId = await vocab.findId('is_a');
     if (cifId === null) return out;
 
+    const access = ctx().access;
     for (const link of links) {
       const containment = await triplets.find({ subject: link.target, verb: cifId });
       const cRow = containment[0];
       if (!cRow) continue; // target is a plain concept, not an entity
+      if (access && !access.canRead(cRow.target)) continue; // ACL: joined entity in a hidden file
       const isaRows = isaId !== null ? await triplets.find({ subject: link.target, verb: isaId }) : [];
       const isaName = isaRows[0] ? ((await vocab.getShortname(isaRows[0].target)) ?? 'unknown') : 'unknown';
       const fileName = (await vocab.getShortname(cRow.target)) ?? 'unknown';
@@ -286,6 +323,8 @@ export class Entity {
 
   /** Soft-delete a brother triplet by verb+target. */
   async unsetBrother(verb: string | number, target: string | number, opts?: WriteOpts): Promise<void> {
+    await this.assertWrite();
+    await this.assertVerbAllowed(verb);
     const { ctx, triplets } = this.services;
     const vocab = ctx().vocab;
     const verbId = await vocab.getId(verb, {});
@@ -301,6 +340,7 @@ export class Entity {
    *   + the concept row itself (PHP left this unimplemented)
    */
   async delete(opts?: WriteOpts & { hard?: boolean }): Promise<void> {
+    await this.assertWrite();
     const { ctx, triplets, references, storage, concepts, events } = this.services;
 
     const deleting = await events.dispatch('entity.deleting', this, { hard: opts?.hard ?? false });
@@ -329,6 +369,7 @@ export class Entity {
 
   /** Restore a soft-deleted entity. */
   async restore(opts?: WriteOpts): Promise<void> {
+    await this.assertWrite();
     await this.services.triplets.restore(this.id, opts);
   }
 

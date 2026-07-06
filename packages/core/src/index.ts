@@ -1,4 +1,17 @@
 export { Sandra, type SandraOptions } from './sandra.js';
+export {
+  AccessContext,
+  resolveAccess,
+  filterVisibleConceptIds,
+  isProtectedVerb,
+  ACL_HAS_ROLE,
+  ACL_ALLOW_ACCESS,
+  ACL_ALLOW_WRITE,
+  ACL_WILDCARD_FILE,
+  ACL_EVERYONE_ROLE,
+  ACL_PROTECTED_VERBS,
+} from './acl/acl.js';
+export { SandraSession } from './acl/session.js';
 export { Entity, type BrotherLink, REF_OVERFLOW_VERB } from './entity/entity.js';
 export {
   EntityFactory,

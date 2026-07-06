@@ -83,6 +83,12 @@ export function App(): JSX.Element {
                 mode{' '}
                 {meta.allowWrite ? <span className="rw">read · write</span> : <span className="ro">read-only</span>}
               </div>
+              {meta.actor && (
+                <div title={`principal #${meta.actor.principalId} — only granted files are visible`}>
+                  actor <span style={{ color: 'var(--amber)' }}>{meta.actor.label}</span>
+                  <span style={{ color: 'var(--faint)' }}> ⛨</span>
+                </div>
+              )}
               <div>sandraql v{meta.sandraql}</div>
             </>
           ) : error ? (

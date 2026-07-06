@@ -5,7 +5,8 @@
  */
 import type { SandraQuery } from '@everdreamsoft/sandraql';
 import { defaultFile } from '@everdreamsoft/sandraql';
-import { NotFoundError, OperationCancelledError } from '../errors.js';
+import { AccessDeniedError, NotFoundError, OperationCancelledError } from '../errors.js';
+import { isProtectedVerb } from '../acl/acl.js';
 import type { EntityEventListener, EntityEventName } from '../events.js';
 import type { Services } from '../services.js';
 import type { WriteOpts } from '../stores/concept.js';
@@ -56,6 +57,29 @@ export class EntityFactory {
     return this;
   }
 
+  // ---- ACL guards ------------------------------------------------------------
+
+  /** Write guard: sessions may only write into granted files; creating a brand-new file needs admin. */
+  private async assertWrite(): Promise<void> {
+    const access = this.services.ctx().access;
+    if (!access) return;
+    const fileId = await this.services.ctx().vocab.findId(this.file);
+    if (fileId === null ? !access.isAdmin : !access.canWrite(fileId)) {
+      throw new AccessDeniedError('write', this.file);
+    }
+  }
+
+  /** @internal ACL check of link verbs (has_role / sandra_allow_* are admin-only). */
+  private async assertLinkVerbsAllowed(links?: LinkInput): Promise<void> {
+    const access = this.services.ctx().access;
+    if (!access || access.isAdmin || !links) return;
+    for (const verb of Object.keys(links)) {
+      if (await isProtectedVerb(this.services.ctx, verb)) {
+        throw new AccessDeniedError('admin', `verb "${verb}"`);
+      }
+    }
+  }
+
   // ---- writes --------------------------------------------------------------
 
   /**
@@ -64,6 +88,8 @@ export class EntityFactory {
    * all in one transaction (PHP: createNew).
    */
   async createNew(refs: RefInput, links?: LinkInput, opts?: WriteOpts): Promise<Entity> {
+    await this.assertWrite();
+    await this.assertLinkVerbsAllowed(links);
     this.validator?.validate(refs);
 
     const { ctx, concepts, triplets, references, storage, events } = this.services;
@@ -149,6 +175,8 @@ export class EntityFactory {
 
   /** Update refs (and optional links) on an entity. Validates in partial mode. */
   async update(entity: Entity, refs: RefInput, links?: LinkInput, opts?: WriteOpts): Promise<Entity> {
+    await this.assertWrite();
+    await this.assertLinkVerbsAllowed(links);
     this.validator?.validate(refs, { partial: true });
 
     const { ctx, events } = this.services;
@@ -183,11 +211,14 @@ export class EntityFactory {
   /** Entity by its id (the contained_in_file triplet id). */
   async get(entityId: number, opts?: { withStorage?: boolean }): Promise<Entity | null> {
     const { ctx, triplets } = this.services;
+    const access = ctx().access;
     const row = await triplets.getById(entityId);
     if (!row) return null;
     const cifId = await ctx().vocab.findId('contained_in_file');
     const fileId = await ctx().vocab.findId(this.file);
     if (row.verb !== cifId || row.target !== fileId) return null;
+    // ACL: unreadable file behaves exactly like "not found" (no existence leak)
+    if (access && !access.canRead(row.target)) return null;
     if (ctx().softDelete === 'strict' ? row.flag !== 0 : row.flag === ctx().deletedId) return null;
     const selection: SelectionRow[] = [{ conceptId: row.subject, entityId: row.id }];
     const [entity] = await hydrateEntities(this.services, selection, {
@@ -204,6 +235,8 @@ export class EntityFactory {
     const cifId = await ctx().vocab.findId('contained_in_file');
     const fileId = await ctx().vocab.findId(this.file);
     if (cifId === null || fileId === null) return null;
+    const access = ctx().access;
+    if (access && !access.canRead(fileId)) return null;
     const rows = await triplets.find({ subject: conceptId, verb: cifId, target: fileId }, { limit: 1 });
     const row = rows[0];
     if (!row) return null;

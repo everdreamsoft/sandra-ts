@@ -8,7 +8,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { parse as parseQl, print, validateAst, SandraQlError } from '@everdreamsoft/sandraql';
 import type { Entity, Sandra } from '@everdreamsoft/sandra';
-import { SandraError } from '@everdreamsoft/sandra';
+import { filterVisibleConceptIds, SandraError } from '@everdreamsoft/sandra';
 
 export interface BridgeOptions {
   port?: number;
@@ -23,6 +23,11 @@ export interface BridgeOptions {
    * (e.g. a site embedding @everdreamsoft/sandra-graph-view). '*' allows all.
    */
   cors?: string | string[];
+}
+
+export interface ActorInfo {
+  principalId: number;
+  label: string;
 }
 
 const MIME: Record<string, string> = {
@@ -61,6 +66,8 @@ export class SandraUiServer {
   constructor(
     private readonly sandra: Sandra,
     private readonly opts: BridgeOptions = {},
+    /** set when the bridge serves an impersonated (ACL-scoped) session */
+    private readonly actor: ActorInfo | null = null,
   ) {}
 
   get allowWrite(): boolean {
@@ -83,6 +90,7 @@ export class SandraUiServer {
           tables: sandra.tables,
           allowWrite: this.allowWrite,
           sandraql: '1.0',
+          actor: this.actor,
         },
       };
     }
@@ -145,8 +153,19 @@ export class SandraUiServer {
         sandra.triplets.find({ subject: id }),
         sandra.triplets.find({ target: id }),
       ]);
+      // ACL: hide triplets touching entities of non-readable files
+      const access = sandra.accessContext;
+      let visibleOut = outgoing;
+      let visibleIn = incoming;
+      if (access) {
+        const ids = [...new Set([id, ...outgoing.map((t) => t.target), ...incoming.map((t) => t.subject)])];
+        const visible = await filterVisibleConceptIds(sandra.internal.ctx, access, ids);
+        if (!visible.has(id)) return { status: 404, body: { error: `Concept ${id} not found` } };
+        visibleOut = outgoing.filter((t) => visible.has(t.target));
+        visibleIn = incoming.filter((t) => visible.has(t.subject));
+      }
       const conceptIds = [
-        ...new Set([...outgoing, ...incoming].flatMap((t) => [t.subject, t.verb, t.target])),
+        ...new Set([...visibleOut, ...visibleIn].flatMap((t) => [t.subject, t.verb, t.target])),
       ];
       const names = await sandra.vocab.getShortnames(conceptIds);
       const annotate = (t: (typeof outgoing)[number]) => ({
@@ -155,7 +174,7 @@ export class SandraUiServer {
         verbName: names.get(t.verb) ?? null,
         targetName: names.get(t.target) ?? null,
       });
-      return { status: 200, body: { outgoing: outgoing.map(annotate), incoming: incoming.map(annotate) } };
+      return { status: 200, body: { outgoing: visibleOut.map(annotate), incoming: visibleIn.map(annotate) } };
     }
 
     if (method === 'GET' && segments[1] === 'graph' && segments[2] === 'neighbors') {
@@ -297,6 +316,9 @@ export class SandraUiServer {
     }
 
     if (method === 'POST' && segments[1] === 'triplets' && segments.length === 2) {
+      if (sandra.accessContext && !sandra.accessContext.isAdmin) {
+        return { status: 403, body: { error: 'Raw triplet creation requires an admin principal — use the entity endpoints.' } };
+      }
       const { subject, verb, target } = body as { subject?: string | number; verb?: string | number; target?: string | number };
       if (subject === undefined || verb === undefined || target === undefined) {
         return { status: 400, body: { error: 'subject, verb and target are required' } };

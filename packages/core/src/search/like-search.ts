@@ -34,6 +34,17 @@ export class LikeSearch {
 
     const params: Array<string | number> = [`%${query.toLowerCase()}%`];
     let scope = '';
+
+    // ACL: restrict the containment anchor to readable files (indexed column)
+    const access = ctx().access;
+    if (access) {
+      const filter = access.readFilterSql('l', t.triplet, ctx().activeFlag);
+      if (filter === 'NONE') return [];
+      if (filter !== null) {
+        scope += ` AND ${filter.sql}`;
+        params.push(...filter.params);
+      }
+    }
     if (opts?.file || opts?.isa) {
       const fileName = opts.file ?? (opts.isa ? `${opts.isa}_file` : undefined);
       if (fileName) {

@@ -56,6 +56,32 @@ SELECT name, age, city WITH STORAGE
 
 Text compiles to a versioned **JSON AST** ([schema](packages/sandraql/schema.json)) — the interop contract. The JS library compiles the AST to a single SQL statement (JOIN fast path for AND trees, EXISTS for OR); the PHP library ships the same parser (`SandraCore\Ql\Parser`) and executor (`AstExecutor`, MCP tool `sandra_ql`). A shared conformance suite (`conformance/fixtures/`) runs in both test suites and pins identical results. PHP currently skips `OR` trees (typed `UnsupportedAstFeature` error, `requires: ["or"]` tags in fixtures).
 
+## Graph-native ACL
+
+Access control lives **in the graph itself** — no extra tables. Any conceptId can act as a principal (a user entity, an API key, a service):
+
+```
+principal --has_role--> role                       (role chains, depth ≤ 3)
+principal|role --sandra_allow_access--> a_file     (read grant)
+principal|role --sandra_allow_write--> a_file      (write grant)
+sandra_all_files    = wildcard target (admin)
+sandra_everyone     = implicit role — grant it to make a file public
+```
+
+**Default-deny**: a session only sees the files it was granted.
+
+```ts
+await sandra.grantRole(aliceKey.conceptId, 'hr');
+await sandra.grant('hr', 'employee_file', { write: true });
+await sandra.grant('sandra_everyone', 'public_file');
+
+const session = await sandra.as(aliceKey.conceptId);   // impersonate
+await session.ql('MATCH employee IN employee_file');    // ✓ granted through hr
+await session.ql('MATCH secret IN secret_file');        // → 0 rows (default-deny)
+```
+
+Because every entity query is anchored on its file's concept id, single-factory enforcement is **one in-memory set check — zero SQL overhead**, whatever the graph size. Cross-file surfaces (search, traversal, discovery) filter on the indexed containment column (`IN` list, or an `EXISTS` semi-join past 500 grants). Sessions get a curated API (no raw store access), ACL verbs are admin-only writes (no self-granting), hidden entities behave as *not found*. The PHP library ships the same conventions (`SandraCore\Acl\AclResolver`, `AstExecutor->asPrincipal(...)`), pinned by shared ACL conformance fixtures. UI: `sandra-ui --actor <conceptId>` serves an ACL-scoped instance.
+
 ## Web UI
 
 ```bash

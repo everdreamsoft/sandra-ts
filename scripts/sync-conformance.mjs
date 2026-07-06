@@ -23,6 +23,7 @@ const files = [
   { from: join(root, 'conformance/fixtures/parser.json'), to: join(phpRepo, 'tests/conformance/parser.json') },
   { from: join(root, 'conformance/fixtures/seed.json'), to: join(phpRepo, 'tests/conformance/seed.json') },
   { from: join(root, 'conformance/fixtures/queries.json'), to: join(phpRepo, 'tests/conformance/queries.json') },
+  { from: join(root, 'conformance/fixtures/acl.json'), to: join(phpRepo, 'tests/conformance/acl.json') },
   { from: join(root, 'packages/sandraql/schema.json'), to: join(phpRepo, 'resources/sandraql.schema.json') },
 ];
 
