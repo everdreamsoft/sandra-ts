@@ -18,6 +18,11 @@ export interface BridgeOptions {
   token?: string;
   /** Directory of the built SPA (defaults to the package's dist/web). */
   webRoot?: string;
+  /**
+   * CORS for /api — origin(s) allowed to call the bridge from another page
+   * (e.g. a site embedding @everdreamsoft/sandra-graph-view). '*' allows all.
+   */
+  cors?: string | string[];
 }
 
 const MIME: Record<string, string> = {
@@ -308,6 +313,14 @@ export class SandraUiServer {
     return notFound;
   }
 
+  private resolveCorsOrigin(origin: string | undefined): string | null {
+    const allowed = this.opts.cors;
+    if (!allowed || !origin) return null;
+    if (allowed === '*') return '*';
+    const list = Array.isArray(allowed) ? allowed : [allowed];
+    return list.includes('*') ? '*' : list.includes(origin) ? origin : null;
+  }
+
   private async entityIsa(conceptId: number): Promise<string | null> {
     const isaId = await this.sandra.vocab.findId('is_a');
     if (isaId === null) return null;
@@ -349,6 +362,17 @@ export class SandraUiServer {
       try {
         const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
         if (url.pathname.startsWith('/api')) {
+          const corsOrigin = this.resolveCorsOrigin(req.headers.origin);
+          if (corsOrigin) {
+            res.setHeader('access-control-allow-origin', corsOrigin);
+            res.setHeader('vary', 'origin');
+            res.setHeader('access-control-allow-headers', 'content-type, authorization');
+            res.setHeader('access-control-allow-methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+          }
+          if (req.method === 'OPTIONS') {
+            res.writeHead(corsOrigin ? 204 : 403).end();
+            return;
+          }
           if (this.opts.token) {
             const auth = req.headers.authorization ?? '';
             if (auth !== `Bearer ${this.opts.token}`) {

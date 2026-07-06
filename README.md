@@ -7,6 +7,7 @@ TypeScript monorepo for **Sandra**, the semantic graph database (concepts, tripl
 | [`@everdreamsoft/sandra`](packages/core) | The core library — CRUD, factories, graph traversal, query engine over **MySQL, SQLite or Postgres** |
 | [`@everdreamsoft/sandraql`](packages/sandraql) | SandraQL parser, canonical JSON AST, validator, printer — zero dependencies |
 | [`@everdreamsoft/sandra-ui`](packages/ui) | Optional web UI: graph explorer, guided query builder, SandraQL playground, tutorials |
+| [`@everdreamsoft/sandra-graph-view`](packages/graph-view) | Embeddable `<sandra-graph>` custom element — drop the graph browser into any web page (framework-agnostic, Shadow DOM, dark/light) |
 
 ## Quickstart
 

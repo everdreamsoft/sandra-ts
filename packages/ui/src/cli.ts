@@ -17,6 +17,7 @@ interface Args {
   allowWrite: boolean;
   token?: string;
   install: boolean;
+  cors?: string[];
 }
 
 function parseArgs(argv: string[]): Args {
@@ -40,6 +41,7 @@ function parseArgs(argv: string[]): Args {
     else if (a === '--token') args.token = next();
     else if (a === '--allow-write') args.allowWrite = true;
     else if (a === '--install') args.install = true;
+    else if (a === '--cors') (args.cors ??= []).push(next());
     else if (a === '--help' || a === '-h') {
       console.log(`sandra-ui — Sandra datagraph explorer
 
@@ -52,6 +54,8 @@ Options:
   --allow-write                     enable CRUD endpoints (off by default)
   --token <secret>                  require a Bearer token on /api
   --install                         create the Sandra tables if missing
+  --cors <origin>                   allow this origin to call /api (repeatable; '*' = all)
+                                    for embedding @everdreamsoft/sandra-graph-view elsewhere
 `);
       process.exit(0);
     }
@@ -72,6 +76,7 @@ async function main(): Promise<void> {
     host: args.host,
     allowWrite: args.allowWrite,
     token: args.token,
+    cors: args.cors,
   });
   console.log(`Sandra UI  →  ${url}`);
   console.log(`  env: ${args.env} · driver: ${args.driver} · writes: ${args.allowWrite ? 'ENABLED' : 'read-only'}`);

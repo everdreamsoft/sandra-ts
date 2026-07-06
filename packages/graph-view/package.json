@@ -1,0 +1,31 @@
+{
+  "name": "@everdreamsoft/sandra-graph-view",
+  "version": "1.0.0",
+  "description": "Embeddable graph browser for Sandra datagraphs — a framework-agnostic <sandra-graph> custom element (and JS API) that connects to a sandra-ui bridge.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist", "demo"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean && tsup src/index.ts --format iife --global-name SandraGraphView --out-dir dist --entry.graph-view=src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cytoscape": "^3.30.0",
+    "cytoscape-fcose": "^2.2.0"
+  },
+  "devDependencies": {
+    "@types/cytoscape": "^3.21.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.5.4"
+  }
+}
