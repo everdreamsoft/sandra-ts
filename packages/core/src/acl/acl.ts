@@ -173,18 +173,72 @@ export async function isProtectedVerb(
 
 /**
  * Batch visibility filter: which of these concept ids may the principal see?
+ *
  * Pure concepts (no contained_in_file triplet) are vocabulary — always visible.
- * Entities are visible iff their file is readable. One indexed IN() query.
+ * A concept that IS filed is visible when AT LEAST ONE of its files is
+ * readable.
+ *
+ * FACETS — why "at least one" and not "every one". A concept may carry several
+ * contained_in_file triplets, and refs hang on that triplet
+ * (References.linkReferenced), so each file holds a DISJOINT ref set for the
+ * same concept: one person is `salary` in an HR file and `slack_id` in a
+ * colleagues file; one public blockchain address carries a private label per
+ * user tracking it. Requiring every file to be readable would make the person —
+ * or the public address — vanish for everyone the moment a single private facet
+ * is attached. Reading a granted facet never exposes the others, because a
+ * query only ever selects one file's links.
+ *
+ * Mirrors TripletVisibility::visibleConcepts() in the PHP library; the two must
+ * answer identically on the same graph.
+ *
+ * One indexed IN() query.
  */
 export async function filterVisibleConceptIds(
   ctx: () => SandraContext,
   access: AccessContext,
   conceptIds: readonly number[],
 ): Promise<Set<number>> {
-  const visible = new Set(conceptIds);
-  if (access.readAll || conceptIds.length === 0) return visible;
+  const { filed, granted } = await fileMap(ctx, access, conceptIds);
+  if (filed === null) return new Set(conceptIds);
+  return new Set(conceptIds.filter((id) => !filed.has(id) || granted.has(id)));
+}
+
+/**
+ * The stricter twin: visible only when EVERY file is readable.
+ *
+ * For paths where a hit discloses CONTENT rather than existence and the content
+ * cannot be narrowed to one facet — semantic search above all, where the
+ * embedding table is keyed by concept id (one vector per concept, not one per
+ * facet), so the similarity score alone would disclose an ungranted facet.
+ *
+ * Mirrors TripletVisibility::fullyVisibleConcepts() in the PHP library.
+ */
+export async function filterFullyVisibleConceptIds(
+  ctx: () => SandraContext,
+  access: AccessContext,
+  conceptIds: readonly number[],
+): Promise<Set<number>> {
+  const { filed, denied } = await fileMap(ctx, access, conceptIds);
+  if (filed === null) return new Set(conceptIds);
+  return new Set(conceptIds.filter((id) => !denied.has(id)));
+}
+
+/**
+ * One indexed query, three sets: filed at all / filed somewhere granted / filed
+ * somewhere ungranted. `filed === null` means "nothing to filter" (wildcard
+ * read, empty input, or a graph with no contained_in_file yet).
+ */
+async function fileMap(
+  ctx: () => SandraContext,
+  access: AccessContext,
+  conceptIds: readonly number[],
+): Promise<{ filed: Set<number> | null; granted: Set<number>; denied: Set<number> }> {
+  const empty = { filed: null, granted: new Set<number>(), denied: new Set<number>() };
+  if (access.readAll || conceptIds.length === 0) return empty;
+
   const cifId = await ctx().vocab.findId('contained_in_file');
-  if (cifId === null) return visible;
+  if (cifId === null) return empty;
+
   const t = ctx().tables.triplet;
   const placeholders = conceptIds.map(() => '?').join(', ');
   const rows = await ctx()
@@ -194,8 +248,15 @@ export async function filterVisibleConceptIds(
        WHERE idConceptLink = ? AND idConceptStart IN (${placeholders}) AND ${ctx().activeFlag(t)}`,
       [cifId, ...(conceptIds as number[])],
     );
+
+  const filed = new Set<number>();
+  const granted = new Set<number>();
+  const denied = new Set<number>();
   for (const row of rows) {
-    if (!access.canRead(Number(row.idConceptTarget))) visible.delete(Number(row.idConceptStart));
+    const concept = Number(row.idConceptStart);
+    filed.add(concept);
+    if (access.canRead(Number(row.idConceptTarget))) granted.add(concept);
+    else denied.add(concept);
   }
-  return visible;
+  return { filed, granted, denied };
 }

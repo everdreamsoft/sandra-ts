@@ -13,6 +13,7 @@ interface AclFixture {
   principals: Array<{ key: string; factory: string; file: string; refs: Record<string, string> }>;
   roles: Array<{ principal: string; role: string }>;
   grants: Array<{ subject: string; file: string; write?: boolean }>;
+  facets?: Array<{ entity: string; isa: string; file: string; refs: Record<string, string> }>;
   scenarios: Array<{
     name: string;
     actor: string;
@@ -49,6 +50,14 @@ describe('ACL conformance (shared fixtures)', () => {
       for (const b of spec.brothers ?? []) await entity.setBrother(b.verb, b.target);
       if (spec.deleted) await entity.delete();
       byKey.set(spec.key, entity);
+    }
+
+    // Facets: file an ALREADY SEEDED concept under a second file, with its own
+    // refs. Refs hang on the contained_in_file triplet, so each file carries a
+    // disjoint set for the same concept.
+    for (const facet of fixture.facets ?? []) {
+      const target = byKey.get(facet.entity)!;
+      await sandra.factory(facet.isa, facet.file).attachFacet(target.conceptId, facet.refs);
     }
 
     // principals, roles, grants

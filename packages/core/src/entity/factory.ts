@@ -149,6 +149,74 @@ export class EntityFactory {
     return entity;
   }
 
+  /**
+   * File an EXISTING concept under this factory's file, with its own refs — a
+   * facet.
+   *
+   * Refs hang on the contained_in_file triplet, so filing the same concept
+   * under a second file gives it a second, DISJOINT ref set: one person is
+   * `salary` in an HR file and `slack_id` in a colleagues file; one public
+   * blockchain address carries a private label per user who tracks it. The
+   * concept is not duplicated and nothing is moved — `createNew` mints a new
+   * concept, this one does not.
+   *
+   * Grants are per file, so each facet is readable exactly by the readers of
+   * its own file, while the concept itself stays visible to all of them.
+   *
+   * A facet may carry no caller-supplied ref — "I follow this address", the
+   * presence being the information. What it may never be is ref-LESS: an entity
+   * list is built by iterating the REFERENCES query, so a link with no
+   * reference at all never appears and the facet would be invisible, its owner
+   * included. The creationTimestamp below is what prevents that, exactly as in
+   * createNew().
+   */
+  async attachFacet(conceptId: number, refs: RefInput, opts?: WriteOpts): Promise<Entity> {
+    await this.assertWrite();
+    this.validator?.validate(refs);
+
+    const { ctx, triplets, references } = this.services;
+
+    return ctx().runner.ensure(async () => {
+      const tx = ctx().runner.current();
+      const vocab = ctx().vocab;
+
+      // Idempotent: the concept usually already carries this is_a, but filing
+      // it under a factory of another type must stay queryable.
+      const isaId = await vocab.getId('is_a', { tx });
+      const typeId = await vocab.getId(this.isa, { tx });
+      await triplets.create(conceptId, isaId, typeId, { tx });
+
+      const cifId = await vocab.getId('contained_in_file', { tx });
+      const fileId = await vocab.getId(this.file, { tx });
+      const entityId = await triplets.create(conceptId, cifId, fileId, { tx });
+
+      const writtenRefs: Record<string, string> = {};
+
+      // Always written, unlike in createNew where it is optional: a facet with
+      // no caller ref would otherwise not materialise at all.
+      const tsId = await vocab.getId('creationTimestamp', { tx });
+      const ts = String(Math.floor(Date.now() / 1000));
+      await references.set(tsId, entityId, ts, { tx });
+      writtenRefs['creationTimestamp'] = ts;
+
+      for (const [name, value] of Object.entries(refs)) {
+        if (value === undefined) continue;
+        const raw = stringifyRefValue(value);
+        const refConceptId = await vocab.getId(name, { tx });
+        await references.set(refConceptId, entityId, raw, { tx });
+        writtenRefs[name] = raw;
+      }
+
+      return new Entity(this.services, {
+        id: entityId,
+        conceptId,
+        isa: this.isa,
+        file: this.file,
+        refs: writtenRefs,
+      });
+    }, opts?.tx);
+  }
+
   private async applyLinks(entity: Entity, links: LinkInput): Promise<void> {
     for (const [verb, targetOrList] of Object.entries(links)) {
       const targets = Array.isArray(targetOrList) ? targetOrList : [targetOrList];

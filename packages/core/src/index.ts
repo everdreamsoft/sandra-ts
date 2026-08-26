@@ -3,6 +3,7 @@ export {
   AccessContext,
   resolveAccess,
   filterVisibleConceptIds,
+  filterFullyVisibleConceptIds,
   isProtectedVerb,
   ACL_HAS_ROLE,
   ACL_ALLOW_ACCESS,

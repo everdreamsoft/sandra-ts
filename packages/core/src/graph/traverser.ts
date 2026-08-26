@@ -63,6 +63,20 @@ export class GraphTraverser {
     if (access && edges.length > 0) {
       const visible = await filterVisibleConceptIds(ctx, access, edges.map((e) => e.neighbor));
       edges = edges.filter((e) => visible.has(e.neighbor));
+
+      // Containment rule: a contained_in_file edge IS a facet — its refs are
+      // the facet's payload and its target is the file — so it lives or dies
+      // with that file. The neighbor filter above lets it through, since a file
+      // concept is bare vocabulary and always visible; without this, walking
+      // contained_in_file would enumerate every facet of a concept and disclose
+      // that someone has, say, an HR record.
+      const cifId = await ctx().vocab.findId('contained_in_file');
+      if (cifId !== null) {
+        // Forward, the file is the neighbor; backward, it is the node we left.
+        const fileOf = (e: { neighbor: number }): number =>
+          direction === 'forward' ? e.neighbor : conceptId;
+        edges = edges.filter((e) => e.verb !== cifId || access.canRead(fileOf(e)));
+      }
     }
     return edges;
   }
